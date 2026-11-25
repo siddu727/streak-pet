@@ -32,6 +32,12 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Streak Pet takes live proof photos to verify your tasks."
+        }
       ]
     ],
     "experiments": {

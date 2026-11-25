@@ -1,18 +1,16 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Stack } from 'expo-router';
+import { GameProvider } from '@/lib/store';
+import { Game } from '@/constants/theme';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function Layout() {
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <GameProvider>
+      <Stack screenOptions={{ headerStyle: { backgroundColor: Game.bg }, headerShadowVisible: false, headerTintColor: Game.text, headerTitleStyle: { fontWeight: '800' }, contentStyle: { backgroundColor: Game.bg } }}>
+        <Stack.Screen name="index" options={{ title: 'Streak Pet' }} />
+        <Stack.Screen name="store" options={{ title: 'Store' }} />
+        <Stack.Screen name="verify/[taskId]" options={{ title: 'Prove it', presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="focus/[taskId]" options={{ title: 'Focus', presentation: 'fullScreenModal', gestureEnabled: false }} />
+      </Stack>
+    </GameProvider>
   );
 }
