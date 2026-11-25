@@ -10,7 +10,7 @@ export const STARVE_DAYS = 5;
 export const DAILY_XP_CAP = 8; // completions per day that pay out; stops add/finish/delete farming
 export const MEAL_MIN_TASKS = 3; // the all-done meal needs at least this many tasks done today
 
-export type Task = { id: string; kind: TaskKind; title: string; streak: number; lastDone: string | null; bottleMl?: number };
+export type Task = { id: string; kind: TaskKind; title: string; streak: number; lastDone: string | null; bottleMl?: number; wakeBy?: number }; // wakeBy: minutes after midnight
 export type Pet = { species: string; name: string; level: number; petXp: number; hungryDays: number; dead: boolean };
 export type State = {
   day: string; // last processed day, YYYY-MM-DD
@@ -134,9 +134,15 @@ export const removeTask = (s: State, id: string, now = today()): State => ({
   ...s, tasks: s.tasks.filter(t => t.id !== id),
   fedToday: s.fedToday || s.tasks.some(t => t.id === id && t.lastDone !== now),
 });
-export const WAKE_BEFORE_HOUR = 10;
-export const WAKE_AFTER_HOUR = 4; // 12:01am is staying up, not waking up
-export const wakeOpen = (h = new Date().getHours()) => h >= WAKE_AFTER_HOUR && h < WAKE_BEFORE_HOUR;
+// Wake-up is personal: each wake task has its own "up by" time. Proof counts in the 3 hours before it,
+// so night owls can pick 11am, and staying up all night and snapping at 2am doesn't count for a 9am goal.
+export const WAKE_WINDOW_MIN = 180;
+export const WAKE_TIMES = Array.from({ length: 17 }, (_, i) => 240 + i * 30); // 4:00am .. 12:00pm
+export const fmtTime = (m: number) => `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')}${m < 720 ? 'am' : 'pm'}`;
+export const wakeOpen = (wakeBy: number, d = new Date()) => {
+  const m = d.getHours() * 60 + d.getMinutes();
+  return m >= wakeBy - WAKE_WINDOW_MIN && m <= wakeBy;
+};
 export const BOTTLES = [250, 330, 500, 750, 1000, 1500];
 export const FOCUS_MINUTES = 60;
 
@@ -170,3 +176,20 @@ export function addWater(s: State, taskId: string, ml: number, now = today()) {
   const done = total >= WATER_GOAL_ML ? completeTask(next, taskId, now) : null;
   return { state: done?.state ?? next, reward: done?.reward ?? null, total };
 }
+
+// Why each habit matters, and honest words when a check fails. Shown around proof photos.
+export const WHY: Record<TaskKind, string[]> = {
+  focus: ['One deep hour beats a whole distracted day.', 'Future you is built in hours like this one.', 'Attention is the rarest thing you own. You just spent it on yourself.'],
+  gym: ['Strong body, calmer mind.', 'Every rep is a promise kept to yourself.', 'You showed up. That is most of it.'],
+  wake: ['Owning your morning is owning your day.', 'You beat the snooze button. That is real discipline.', 'Early quiet hours are yours alone.'],
+  read: ['Ten pages a day is a dozen books a year.', 'Every page is a conversation with someone smarter.', 'Reading is how you borrow a lifetime of lessons.'],
+  water: ['Your brain is mostly water. Keep it sharp.', 'Small sips, big energy.', 'Taking care of yourself starts with the basics.'],
+  custom: ['Small steps, every day, add up to a different life.', 'You said you would, and you did.', 'This is what growth looks like up close.'],
+};
+export const HONEST = [
+  'Nobody else is checking. This is only ever between you and you.',
+  'Faking a photo fools the app, not your future.',
+  'The pet is just a mirror. The real streak is the person you are becoming.',
+  'A missed day is data, not a verdict. Come back tomorrow.',
+];
+export const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];

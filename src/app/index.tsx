@@ -58,7 +58,10 @@ export default function Home() {
   const [newTitle, setNewTitle] = useState('');
   const [newKind, setNewKind] = useState<TaskKind>('read');
   const allDone = !!state && state.tasks.every(t => t.lastDone === today());
-  useEffect(() => { if (state) scheduleDailyReminder(state.pet.name, allDone); }, [state?.pet.name, allDone]);
+  const wakeKey = state?.tasks.map(t => t.wakeBy ?? '').join(',');
+  useEffect(() => {
+    if (state) scheduleDailyReminder(state.pet.name, allDone, state.tasks.flatMap(t => (t.wakeBy ? [t.wakeBy] : [])));
+  }, [state?.pet.name, allDone, wakeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready) return <View style={s.page} />;
   if (!state) return <Onboarding />;

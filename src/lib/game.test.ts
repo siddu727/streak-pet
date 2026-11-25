@@ -94,3 +94,15 @@ console.log('all game tests pass', lvl);
   assert.equal(advanceDays(newGame('blob', 'B', '2026-05-01'), '2026-05-09').pet.dead, true);
   console.log('audit fixes pass');
 }
+
+// Personal wake window
+{
+  const { wakeOpen, fmtTime } = await import('./game.ts');
+  const at = (h: number, m = 0) => new Date(2026, 0, 1, h, m);
+  assert.ok(wakeOpen(8 * 60, at(7, 40)));
+  assert.ok(!wakeOpen(8 * 60, at(8, 1)));     // too late
+  assert.ok(!wakeOpen(8 * 60, at(2, 0)));     // still up from last night
+  assert.ok(wakeOpen(11 * 60, at(10)));       // night owl
+  assert.equal(fmtTime(480), '8:00am'); assert.equal(fmtTime(750), '12:30pm');
+  console.log('wake window pass');
+}

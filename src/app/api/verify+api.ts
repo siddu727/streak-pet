@@ -70,6 +70,7 @@ export async function POST(req: Request) {
   }
 
   const { taskId, title, challenge, issuedAt, token, imageBase64, session, startImage } = body;
+  const loc = gymLoc(body.loc);
   const kind: TaskKind = body.kind;
   const phase: 'start' | 'finish' | 'single' = kind in SESSION_MIN ? (session ? 'finish' : 'start') : 'single';
 
@@ -78,9 +79,11 @@ export async function POST(req: Request) {
   if (token !== (await hmac(`${challenge}|${issuedAt}`))) return fail('Invalid challenge.', 400);
   if (Date.now() - issuedAt > WINDOW_MS + 10_000) return fail('Too slow, the challenge expired.');
   if (!KEY && !process.env.OPENROUTER_API_KEY) return Response.json({ verdict: 'retry', reason: 'Server has no AI key set.', hype: '' }, { status: 500 });
+  // shortcut: GPS comes from the phone, so a rooted/jailbroken spoofer can still fake it. It stops casual cheating.
+  if (kind === 'gym' && typeof loc === 'string') return fail(loc);
   if (!once(`c:${token}`)) return fail('That challenge was already used. Grab a new one.');
 
-  let prev: { taskId: string; kind: string; metric: number | null; desc: string; startedAt: number; imgHash: string; bottleMl: number } | null = null;
+  let prev: { taskId: string; kind: string; metric: number | null; desc: string; startedAt: number; imgHash: string; bottleMl: number; lat?: number; lon?: number } | null = null;
   if (phase === 'finish') {
     prev = typeof session?.data === 'string' && session.sig === (await hmac(session.data)) ? JSON.parse(session.data) : null;
     if (!prev || prev.taskId !== taskId || prev.kind !== kind) return fail('Session is invalid. Start over.');
@@ -89,6 +92,8 @@ export async function POST(req: Request) {
     if (age > SESSION_MAX_MS) return fail('Session expired. Start over.');
     // The start photo comes back from the phone; the signed hash proves it's the one we judged.
     if (typeof startImage !== 'string' || (await sha(startImage)) !== prev.imgHash) return fail('Start photo missing. Start over.');
+    if (kind === 'gym' && typeof loc === 'object' && prev.lat != null && metres(prev.lat, prev.lon!, loc.lat, loc.lon) > 250)
+      return fail('You left the gym before finishing. Start and finish photos must be taken in the same place.');
     if (used.has(`s:${session.sig}`)) return fail('This session was already finished. Start a new one.');
   }
 
@@ -122,7 +127,7 @@ reason: one short sentence for the user. hype: on pass, one short hype line in G
     const why = startRule(kind, metric);
     if (why) return fail(why);
     const bottleMl = BOTTLES.includes(Number(body.bottleMl)) ? Number(body.bottleMl) : 500;
-    const data = JSON.stringify({ taskId, kind, metric, desc: String(v.desc ?? '').slice(0, 200), startedAt: Date.now(), imgHash: await sha(imageBase64), bottleMl });
+    const data = JSON.stringify({ taskId, kind, metric, desc: String(v.desc ?? '').slice(0, 200), startedAt: Date.now(), imgHash: await sha(imageBase64), bottleMl, ...(typeof loc === 'object' ? { lat: loc.lat, lon: loc.lon } : {}) });
     return Response.json({ ...out, session: { data, sig: await hmac(data) } });
   }
   if (phase === 'finish') {
@@ -178,4 +183,17 @@ async function askOpenRouter(prompt: string, imgs: string[]): Promise<string | n
   }).catch(() => null);
   const data = await r?.json().catch(() => null);
   return (r?.ok && data?.choices?.[0]?.message?.content) || null;
+}
+
+// Returns a usable fix, or a reason to refuse the gym proof.
+function gymLoc(l: any): { lat: number; lon: number } | string {
+  if (!l || typeof l.lat !== 'number' || typeof l.lon !== 'number') return 'Turn on location: gym proof checks you stayed at the gym.';
+  if (l.mocked) return 'A fake-location app is on. Turn it off to log the gym.';
+  if (typeof l.acc === 'number' && l.acc > 150) return 'GPS is too fuzzy right now. Step near a window or door and try again.';
+  return { lat: l.lat, lon: l.lon };
+}
+function metres(a: number, b: number, c: number, d: number) {
+  const R = 6_371_000, rad = Math.PI / 180;
+  const x = Math.sin(((c - a) * rad) / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(((d - b) * rad) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
 }

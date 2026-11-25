@@ -7,11 +7,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GameButton, ProgressBar } from '@/components/game-button';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
-import { addWater, BOTTLES, completeTask, Reward, SESSION_MIN, TaskKind, WAKE_AFTER_HOUR, WAKE_BEFORE_HOUR, wakeOpen, WATER_GOAL_ML } from '@/lib/game';
+import { addWater, BOTTLES, completeTask, fmtTime, HONEST, pick, Reward, SESSION_MIN, TaskKind, WAKE_TIMES, WAKE_WINDOW_MIN, wakeOpen, WATER_GOAL_ML, WHY } from '@/lib/game';
 import { useGame } from '@/lib/store';
-import { Challenge, clearPending, getChallenge, getPending, Pending, setPending, submitProof, Verdict } from '@/lib/verify';
+import { Challenge, clearPending, getChallenge, getLoc, getPending, Pending, setPending, submitProof, Verdict } from '@/lib/verify';
 
-type Phase = 'loading' | 'bottle' | 'waiting' | 'shoot' | 'judging' | 'result' | 'error';
+type Phase = 'loading' | 'bottle' | 'wakeTime' | 'waiting' | 'shoot' | 'judging' | 'result' | 'error';
 const buzz = (t: Haptics.NotificationFeedbackType) => Platform.OS !== 'web' && Haptics.notificationAsync(t);
 
 const DO_IT: Partial<Record<TaskKind, string>> = {
@@ -42,14 +42,17 @@ export default function Verify() {
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [reward, setReward] = useState<Reward | null>(null);
   const [err, setErr] = useState('');
+  const [whyLine] = useState(() => pick(WHY[task?.kind ?? 'custom']));
+  const [honestLine] = useState(() => pick(HONEST));
   const [water, setWater] = useState<{ ml: number; total: number } | null>(null);
 
   const waitLeft = pending && minutes > 0 ? Math.max(0, pending.startedAt + minutes * 60_000 - now) : 0;
 
   const shootNow = async () => {
     // Checked here so every "try again" path re-checks the clock too.
-    if (task?.kind === 'wake' && !wakeOpen()) {
-      setErr(`Wake-up proof only counts between ${WAKE_AFTER_HOUR}am and ${WAKE_BEFORE_HOUR}am. Set that alarm and try tomorrow.`); setPhase('error'); return;
+    const wb = get()?.tasks.find(t => t.id === taskId)?.wakeBy;
+    if (task?.kind === 'wake' && wb && !wakeOpen(wb)) {
+      setErr(`Your wake-up goal is ${fmtTime(wb)}. Proof counts from ${fmtTime(wb - WAKE_WINDOW_MIN)} to ${fmtTime(wb)}. ${pick(HONEST)}`); setPhase('error'); return;
     }
     setPhase('loading'); setVerdict(null); setReward(null); setWater(null); busy.current = false;
     try {
@@ -63,6 +66,7 @@ export default function Verify() {
     setPend(p); setNow(Date.now());
     if (p) setPhase('waiting');
     else if (task?.kind === 'water' && !task.bottleMl) setPhase('bottle');
+    else if (task?.kind === 'wake' && !task.wakeBy) setPhase('wakeTime');
     else shootNow();
   };
 
@@ -103,7 +107,8 @@ export default function Verify() {
       // Shrink to ~1024px: smaller upload, and the start photo fits in phone storage.
       const img = await (await ImageManipulator.manipulate(raw.uri).resize({ width: 1024 }).renderAsync()).saveAsync({ base64: true, compress: 0.6, format: SaveFormat.JPEG });
       const pic = { base64: img.base64! };
-      const v = await submitProof(ch, task.id, task.kind, task.title, pic.base64, pending ?? undefined, task.bottleMl);
+      const loc = task.kind === 'gym' ? await getLoc() : null;
+      const v = await submitProof(ch, task.id, task.kind, task.title, pic.base64, pending ?? undefined, task.bottleMl, loc);
       setVerdict(v);
       if (v.verdict === 'pass' && v.session) {
         // Start photo accepted: the clock starts now.
@@ -171,6 +176,19 @@ export default function Verify() {
           ))}
         </View>
       </>}
+      {phase === 'wakeTime' && <>
+        <Icon name="alarm" size={64} color={Game.orange} />
+        <Text style={Type.hero}>Up by when?</Text>
+        <Text style={[Type.caption, { textAlign: 'center' }]}>Pick a goal that fits your life. You get a reminder 30 min before, and proof counts in the 3 hours up to it.</Text>
+        <View style={s.chips}>
+          {WAKE_TIMES.map(m => (
+            <Pressable key={m} accessibilityRole="button" style={({ pressed }) => [s.chip, pressed && { backgroundColor: Game.surfaceHi }]}
+              onPress={() => { const cur = get() ?? state; set({ ...cur, tasks: cur.tasks.map(t => (t.id === task.id ? { ...t, wakeBy: m } : t)) }); shootNow(); }}>
+              <Text style={Type.headline}>{fmtTime(m)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </>}
       {phase === 'waiting' && pending && <>
         <Icon name={waitLeft ? 'progress-clock' : 'camera-iris'} size={64} color={waitLeft ? Game.blue : Game.green} />
         <Text style={Type.label}>{task.title}</Text>
@@ -188,6 +206,7 @@ export default function Verify() {
         <Icon name="emoticon-dead-outline" size={64} color={Game.red} />
         <Text style={[Type.body, { textAlign: 'center' }]}>{err}</Text>
         <GameButton style={s.stretch} title="Try again" onPress={start} />
+        {task.kind === 'wake' && <GameButton style={s.stretch} variant="secondary" title={`Wake goal: ${task.wakeBy ? fmtTime(task.wakeBy) : 'none'} · change`} onPress={() => setPhase('wakeTime')} />}
       </>}
       {phase === 'result' && verdict && <>
         <View style={[s.badge, { backgroundColor: tone + '26' }]}>
@@ -195,6 +214,7 @@ export default function Verify() {
         </View>
         <Text style={[Type.hero, { color: tone }]}>{started ? 'Clock started' : pass ? 'Verified!' : verdict.verdict === 'retry' ? 'Almost…' : 'Nice try'}</Text>
         {!!verdict.hype && <Text style={[Type.title, { textAlign: 'center' }]}>{verdict.hype}</Text>}
+        <Text style={[Type.body, { textAlign: 'center', fontStyle: 'italic' }]}>{pass ? whyLine : honestLine}</Text>
         <Text style={[Type.caption, { textAlign: 'center' }]}>{started ? `${DO_IT[task.kind]}${minutes ? ` (${minutes} min)` : ''}` : verdict.reason}</Text>
         {water && <>
           <Text style={[Type.hero, { color: Game.blue }]}>+{water.ml} ml</Text>
