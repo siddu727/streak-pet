@@ -7,7 +7,6 @@ export const MILESTONES = [3, 7, 14, 30, 100, 365];
 export const REVIVE_COST = 500;
 export const XP_PER_LEVEL = 100;
 export const STARVE_DAYS = 5;
-export const DAILY_XP_CAP = 8; // completions per day that pay out; stops add/finish/delete farming
 export const MEAL_MIN_TASKS = 3; // the all-done meal needs at least this many tasks done today
 
 export type Task = { id: string; kind: TaskKind; title: string; streak: number; lastDone: string | null; bottleMl?: number; wakeBy?: number }; // wakeBy: minutes after midnight
@@ -22,7 +21,6 @@ export type State = {
   pet: Pet;
   ownedSpecies: string[];
   water?: { day: string; ml: number }; // today's verified drinking
-  earned?: { day: string; n: number }; // XP-paying completions today
 };
 
 export const today = (d = new Date()) =>
@@ -66,15 +64,14 @@ export function advanceDays(s: State, now = today()): State {
 
 export type Reward = { xp: number; food: number; milestone: number | null; levelUp: boolean };
 
-export function completeTask(s: State, taskId: string, now = today()): { state: State; reward: Reward } | null {
+// honor = logged without a passing photo. Trust by default: it still counts, for half XP. Cheating only cheats yourself.
+export function completeTask(s: State, taskId: string, now = today(), honor = false): { state: State; reward: Reward } | null {
   const t = s.tasks.find(x => x.id === taskId);
   // now < s.day means the phone clock went backwards: refuse instead of re-opening old days.
   if (!t || t.lastDone === now || s.pet.dead || now < s.day) return null;
-  const n = s.earned?.day === now ? s.earned.n : 0;
-  if (n >= DAILY_XP_CAP) return null;
   const streak = t.streak + 1;
   const milestone = MILESTONES.includes(streak) ? streak : null;
-  const xp = XP[t.kind] + (milestone ? streak * 5 : 0);
+  const xp = Math.round((XP[t.kind] + (milestone ? streak * 5 : 0)) * (honor ? 0.5 : 1));
   const tasks = s.tasks.map(x => (x.id === taskId ? { ...x, streak, lastDone: now } : x));
   const totalVerified = s.totalVerified + 1;
 
@@ -88,7 +85,7 @@ export function completeTask(s: State, taskId: string, now = today()): { state: 
   const pet = { ...s.pet, petXp, level: s.pet.level + levels };
 
   return {
-    state: { ...s, tasks, totalVerified, xp: s.xp + xp, food: s.food + food, earned: { day: now, n: n + 1 }, fedToday: s.fedToday || allDone, pet },
+    state: { ...s, tasks, totalVerified, xp: s.xp + xp, food: s.food + food, fedToday: s.fedToday || allDone, pet },
     reward: { xp, food, milestone, levelUp: levels > 0 },
   };
 }
@@ -134,21 +131,14 @@ export const removeTask = (s: State, id: string, now = today()): State => ({
   ...s, tasks: s.tasks.filter(t => t.id !== id),
   fedToday: s.fedToday || s.tasks.some(t => t.id === id && t.lastDone !== now),
 });
-// Wake-up is personal: each wake task has its own "up by" time. Proof counts in the 3 hours before it,
-// so night owls can pick 11am, and staying up all night and snapping at 2am doesn't count for a 9am goal.
-export const WAKE_WINDOW_MIN = 180;
+// Wake-up is personal: each wake task has its own "up by" time, used for the reminders.
 export const WAKE_TIMES = Array.from({ length: 17 }, (_, i) => 240 + i * 30); // 4:00am .. 12:00pm
 export const fmtTime = (m: number) => `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')}${m < 720 ? 'am' : 'pm'}`;
-export const wakeOpen = (wakeBy: number, d = new Date()) => {
-  const m = d.getHours() * 60 + d.getMinutes();
-  return m >= wakeBy - WAKE_WINDOW_MIN && m <= wakeBy;
-};
 export const BOTTLES = [250, 330, 500, 750, 1000, 1500];
 export const FOCUS_MINUTES = 60;
 
-// Timed proof: a START photo, then a FINISH photo at least this many minutes later.
-// Water has no wait: drink, then snap. Reading and gym need real time to pass.
-export const SESSION_MIN: Partial<Record<TaskKind, number>> = { water: 0, read: 15, gym: 30 };
+// Only water keeps a two-photo check (it powers the litre progress bar). Everything else is one photo.
+export const SESSION_MIN: Partial<Record<TaskKind, number>> = { water: 0 };
 
 /** Server-side check of the start photo's measurement. Returns a fail reason or null. */
 export function startRule(kind: TaskKind, metric: number | null): string | null {

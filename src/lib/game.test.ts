@@ -65,7 +65,7 @@ console.log('all game tests pass', lvl);
 
 // Audit fixes
 {
-  const { newGame, advanceDays, completeTask, addTask, removeTask, DAILY_XP_CAP } = await import('./game.ts');
+  const { newGame, advanceDays, completeTask, removeTask } = await import('./game.ts');
   // Streaks survive the night in any timezone (was broken west of UTC).
   for (const tz of ['America/New_York', 'Pacific/Honolulu', 'Asia/Kolkata', 'Pacific/Kiritimati']) {
     process.env.TZ = tz;
@@ -73,15 +73,6 @@ console.log('all game tests pass', lvl);
     g = advanceDays(g, '2026-05-02');
     assert.equal(g.tasks[1].streak, 1, tz);
   }
-  // Add/finish/delete farming stops at the daily cap.
-  let f = newGame('blob', 'B', '2026-05-01'); let paid = 0;
-  for (let i = 0; i < 30; i++) {
-    f = addTask(f, 'gym', 'x'); const id = f.tasks.at(-1)!.id + i;
-    f = { ...f, tasks: f.tasks.map((t, j) => (j === f.tasks.length - 1 ? { ...t, id } : t)) };
-    const r = completeTask(f, id, '2026-05-01'); if (r) { f = r.state; paid++; }
-    f = removeTask(f, id, '2026-05-01');
-  }
-  assert.equal(paid, DAILY_XP_CAP);
   // Deleting down to one easy task no longer earns the meal tomorrow.
   let d = removeTask(removeTask(newGame('blob', 'B', '2026-05-01'), 'gym'), 'focus');
   d = advanceDays(d, '2026-05-02');
@@ -95,14 +86,12 @@ console.log('all game tests pass', lvl);
   console.log('audit fixes pass');
 }
 
-// Personal wake window
+
+// Honor logging: counts, half XP
 {
-  const { wakeOpen, fmtTime } = await import('./game.ts');
-  const at = (h: number, m = 0) => new Date(2026, 0, 1, h, m);
-  assert.ok(wakeOpen(8 * 60, at(7, 40)));
-  assert.ok(!wakeOpen(8 * 60, at(8, 1)));     // too late
-  assert.ok(!wakeOpen(8 * 60, at(2, 0)));     // still up from last night
-  assert.ok(wakeOpen(11 * 60, at(10)));       // night owl
+  const { newGame, completeTask, fmtTime } = await import('./game.ts');
+  const r = completeTask(newGame('blob', 'B', '2026-06-01'), 'gym', '2026-06-01', true)!;
+  assert.equal(r.reward.xp, 20); assert.equal(r.state.tasks[1].streak, 1);
   assert.equal(fmtTime(480), '8:00am'); assert.equal(fmtTime(750), '12:30pm');
-  console.log('wake window pass');
+  console.log('honor pass');
 }

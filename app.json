@@ -38,12 +38,6 @@
         {
           "cameraPermission": "Streak Pet takes live proof photos to verify your tasks."
         }
-      ],
-      [
-        "expo-location",
-        {
-          "locationWhenInUsePermission": "Streak Pet checks that your gym start and finish photos are taken at the same place."
-        }
       ]
     ],
     "experiments": {

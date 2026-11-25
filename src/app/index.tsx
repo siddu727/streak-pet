@@ -1,7 +1,8 @@
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GameButton, ProgressBar } from '@/components/game-button';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
 import { addTask, FOCUS_MINUTES, newGame, removeTask, petFace, WATER_GOAL_ML, waterToday, REVIVE_COST, revive, SPECIES, TaskKind, today, XP, XP_PER_LEVEL } from '@/lib/game';
@@ -16,6 +17,8 @@ export const KIND_META: Record<TaskKind, { icon: keyof typeof Icon.glyphMap; col
   water: { icon: 'cup-water', color: Game.blue, label: 'Water' },
   custom: { icon: 'star-four-points', color: Game.gold, label: 'Custom' },
 };
+
+const tap = () => Platform.OS !== 'web' && Haptics.selectionAsync();
 
 function Stat({ icon, color, value }: { icon: keyof typeof Icon.glyphMap; color: string; value: number | string }) {
   return (
@@ -112,11 +115,11 @@ export default function Home() {
             const done = t.lastDone === d;
             const m = KIND_META[t.kind];
             return (
-              <Pressable key={t.id} disabled={pet.dead} onPress={() => router.push(t.kind === 'focus' ? `/focus/${t.id}` : `/verify/${t.id}`)}
+              <Pressable key={t.id} disabled={pet.dead} onPress={() => { tap(); router.push(t.kind === 'focus' ? `/focus/${t.id}` : `/verify/${t.id}`); }}
                 onLongPress={() => Alert.alert('Delete task?', `"${t.title}" and its ${t.streak}-day streak will be gone.`, [
                   { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => set(removeTask(state, t.id)) }])}
                 accessibilityRole="button" accessibilityLabel={`${t.title}, ${done ? 'done today, tap to redo' : t.kind === 'focus' ? 'start focus timer' : 'take proof photo'}`}
-                style={({ pressed }) => [s.row, i > 0 && s.hairline, pressed && { backgroundColor: Game.surfaceHi }]}>
+                style={({ pressed }) => [s.row, i > 0 && s.hairline, pressed && { backgroundColor: Game.surfaceHi, transform: [{ scale: 0.98 }] }]}>
                 <View style={[s.iconDot, { backgroundColor: m.color + '26' }]}>
                   <Icon name={m.icon} size={22} color={m.color} />
                 </View>
@@ -130,6 +133,12 @@ export default function Home() {
                     <Text style={Type.caption}>{waterToday(state)} / {WATER_GOAL_ML} ml today</Text>
                   </>}
                 </View>
+                {!done && (
+                  <Pressable onPress={() => { tap(); router.push(`/start/${t.id}`); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Start ${t.title} with a 2 minute warm-up`}
+                    style={({ pressed }) => [s.twoMin, pressed && { transform: [{ scale: 0.92 }], opacity: 0.8 }]}>
+                    <Text style={[Type.label, { color: Game.blue }]}>2 min</Text>
+                  </Pressable>
+                )}
                 <Icon name={done ? 'check-circle' : t.kind === 'focus' ? 'timer-outline' : 'camera'} size={26} color={done ? Game.green : Game.muted} />
               </Pressable>
             );
@@ -170,6 +179,7 @@ export default function Home() {
 }
 
 const s = StyleSheet.create({
+  twoMin: { borderWidth: 2, borderColor: Game.blue, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   page: { flex: 1, backgroundColor: Game.bg },
   statRow: { flexDirection: 'row', justifyContent: 'space-around' },
   stat: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },

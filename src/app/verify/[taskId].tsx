@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GameButton, ProgressBar } from '@/components/game-button';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
-import { addWater, BOTTLES, completeTask, fmtTime, HONEST, pick, Reward, SESSION_MIN, TaskKind, WAKE_TIMES, WAKE_WINDOW_MIN, wakeOpen, WATER_GOAL_ML, WHY } from '@/lib/game';
+import { addWater, BOTTLES, completeTask, fmtTime, HONEST, pick, Reward, SESSION_MIN, TaskKind, WAKE_TIMES, WATER_GOAL_ML, WHY, today, XP } from '@/lib/game';
 import { useGame } from '@/lib/store';
-import { Challenge, clearPending, getChallenge, getLoc, getPending, Pending, setPending, submitProof, Verdict } from '@/lib/verify';
+import { Challenge, clearPending, getChallenge, getPending, Pending, setPending, submitProof, Verdict } from '@/lib/verify';
 
 type Phase = 'loading' | 'bottle' | 'wakeTime' | 'waiting' | 'shoot' | 'judging' | 'result' | 'error';
 const buzz = (t: Haptics.NotificationFeedbackType) => Platform.OS !== 'web' && Haptics.notificationAsync(t);
@@ -49,11 +49,6 @@ export default function Verify() {
   const waitLeft = pending && minutes > 0 ? Math.max(0, pending.startedAt + minutes * 60_000 - now) : 0;
 
   const shootNow = async () => {
-    // Checked here so every "try again" path re-checks the clock too.
-    const wb = get()?.tasks.find(t => t.id === taskId)?.wakeBy;
-    if (task?.kind === 'wake' && wb && !wakeOpen(wb)) {
-      setErr(`Your wake-up goal is ${fmtTime(wb)}. Proof counts from ${fmtTime(wb - WAKE_WINDOW_MIN)} to ${fmtTime(wb)}. ${pick(HONEST)}`); setPhase('error'); return;
-    }
     setPhase('loading'); setVerdict(null); setReward(null); setWater(null); busy.current = false;
     try {
       const c = await getChallenge();
@@ -107,8 +102,7 @@ export default function Verify() {
       // Shrink to ~1024px: smaller upload, and the start photo fits in phone storage.
       const img = await (await ImageManipulator.manipulate(raw.uri).resize({ width: 1024 }).renderAsync()).saveAsync({ base64: true, compress: 0.6, format: SaveFormat.JPEG });
       const pic = { base64: img.base64! };
-      const loc = task.kind === 'gym' ? await getLoc() : null;
-      const v = await submitProof(ch, task.id, task.kind, task.title, pic.base64, pending ?? undefined, task.bottleMl, loc);
+      const v = await submitProof(ch, task.id, task.kind, task.title, pic.base64, pending ?? undefined, task.bottleMl);
       setVerdict(v);
       if (v.verdict === 'pass' && v.session) {
         // Start photo accepted: the clock starts now.
@@ -129,6 +123,16 @@ export default function Verify() {
     } catch (e: any) { setErr(e.message); setPhase('error'); }
   };
 
+  // Trust by default: if the photo didn't pass (or the checker is down), you can still log it honestly for half XP.
+  const logAnyway = () => {
+    const r = completeTask(get() ?? state, task.id, undefined, true);
+    if (r) set(r.state);
+    buzz(Haptics.NotificationFeedbackType.Success);
+    router.back();
+  };
+  const honorBtn = task.kind !== 'water' && task.lastDone !== today() &&
+    <GameButton style={s.stretch} variant="secondary" title={`I did it · log anyway (+${Math.round(XP[task.kind] / 2)} XP)`} onPress={logAnyway} />;
+
   if (phase === 'shoot' && ch) {
     const urgent = left < 10;
     const hint = timed ? (pending ? 'Finish photo: same thing as your start photo.' : START_HINT[task.kind]) : null;
@@ -144,7 +148,7 @@ export default function Verify() {
             <Text style={[Type.headline, { color: '#fff' }]}>{left}s</Text>
           </View>
         </View>
-        <Pressable onPress={shoot} accessibilityRole="button" accessibilityLabel="Take proof photo" style={s.shutter}>
+        <Pressable onPress={() => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); shoot(); }} accessibilityRole="button" accessibilityLabel="Take proof photo" style={s.shutter}>
           {({ pressed }) => <View style={[s.shutterInner, pressed && { transform: [{ scale: 0.88 }] }]} />}
         </Pressable>
       </View>
@@ -206,6 +210,7 @@ export default function Verify() {
         <Icon name="emoticon-dead-outline" size={64} color={Game.red} />
         <Text style={[Type.body, { textAlign: 'center' }]}>{err}</Text>
         <GameButton style={s.stretch} title="Try again" onPress={start} />
+        {honorBtn}
         {task.kind === 'wake' && <GameButton style={s.stretch} variant="secondary" title={`Wake goal: ${task.wakeBy ? fmtTime(task.wakeBy) : 'none'} · change`} onPress={() => setPhase('wakeTime')} />}
       </>}
       {phase === 'result' && verdict && <>
@@ -233,6 +238,7 @@ export default function Verify() {
         {started ? <GameButton style={s.stretch} title="Got it" onPress={() => { setNow(Date.now()); setPhase('waiting'); }} />
           : pass ? <GameButton style={s.stretch} title="Continue" onPress={() => router.back()} />
           : <GameButton style={s.stretch} variant="blue" title="Try again" onPress={shootNow} />}
+        {!pass && honorBtn}
         {!pass && pending && <GameButton style={s.stretch} variant="secondary" title="Restart session" onPress={restart} />}
       </>}
     </View>

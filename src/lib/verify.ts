@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Location from 'expo-location';
 
 export type Challenge = { challenge: string; issuedAt: number; token: string; windowMs: number };
 export type Session = { data: string; sig: string };
@@ -21,19 +20,9 @@ async function call<T>(body: object): Promise<T> {
 
 export const getChallenge = () => call<Challenge>({ action: 'challenge' });
 export type Pending = Session & { startedAt: number; startImage: string };
-export type Loc = { lat: number; lon: number; acc: number | null; mocked?: boolean };
-export const submitProof = (c: Challenge, taskId: string, kind: string, title: string, imageBase64: string, pending?: Pending, bottleMl?: number, loc?: Loc | null) =>
-  call<Verdict>({ ...c, taskId, kind, title, imageBase64, bottleMl, loc, session: pending && { data: pending.data, sig: pending.sig }, startImage: pending?.startImage });
+export const submitProof = (c: Challenge, taskId: string, kind: string, title: string, imageBase64: string, pending?: Pending, bottleMl?: number) =>
+  call<Verdict>({ ...c, taskId, kind, title, imageBase64, bottleMl, session: pending && { data: pending.data, sig: pending.sig }, startImage: pending?.startImage });
 
-// Gym only: where the photo was taken. null = permission denied or no fix.
-export async function getLoc(): Promise<Loc | null> {
-  try {
-    const { granted } = await Location.requestForegroundPermissionsAsync();
-    if (!granted) return null;
-    const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    return { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, mocked: p.mocked };
-  } catch { return null; }
-}
 
 // The server-signed start of a timed session, kept until the finish photo.
 const k = (taskId: string) => `proof-session-${taskId}`;

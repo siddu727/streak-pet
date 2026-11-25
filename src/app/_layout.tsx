@@ -10,6 +10,7 @@ export default function Layout() {
         <Stack.Screen name="store" options={{ title: 'Store' }} />
         <Stack.Screen name="verify/[taskId]" options={{ title: 'Prove it', presentation: 'fullScreenModal' }} />
         <Stack.Screen name="focus/[taskId]" options={{ title: 'Focus', presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="start/[taskId]" options={{ title: 'Just start', presentation: 'fullScreenModal' }} />
       </Stack>
     </GameProvider>
   );
