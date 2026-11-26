@@ -1,5 +1,4 @@
-// Runs on the Expo dev server. Keys in .env: GEMINI_API_KEY (main), OPENROUTER_API_KEY (fallback).
-// shortcut: lives on the dev server, move to a hosted function (EAS Hosting) before launch.
+// Hosted on EAS Hosting (https://streakpet-zoro.expo.app). Secrets live in EAS env "production"; .env is for local dev.
 import { BOTTLES, finishRule, SESSION_MIN, startRule, TaskKind } from '@/lib/game';
 
 const KEY = process.env.GEMINI_API_KEY;

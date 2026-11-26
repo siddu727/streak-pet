@@ -4,7 +4,7 @@ export type Challenge = { challenge: string; issuedAt: number; token: string; wi
 export type Session = { data: string; sig: string };
 export type Verdict = { verdict: 'pass' | 'fail' | 'retry'; reason: string; hype: string; session?: Session; ml?: number };
 
-// Expo Router resolves the relative URL to the dev server on native too.
+// Relative URL: the dev server in development, the expo-router "origin" in app.json (EAS Hosting) in builds.
 async function call<T>(body: object): Promise<T> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 45_000);
