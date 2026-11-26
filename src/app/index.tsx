@@ -56,7 +56,7 @@ function Onboarding() {
 }
 
 export default function Home() {
-  const { state, ready, set } = useGame();
+  const { state, ready, set, session } = useGame();
   const [adding, setAdding] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newKind, setNewKind] = useState<TaskKind>('read');
@@ -80,9 +80,14 @@ export default function Home() {
     <ScrollView style={s.page} contentContainerStyle={{ padding: Spacing.three, gap: Spacing.four, paddingBottom: Spacing.six }}>
       <Stack.Screen options={{
         headerRight: () => (
-          <Pressable onPress={() => router.push('/store')} accessibilityLabel="Store" hitSlop={12}>
-            <Icon name="storefront-outline" size={26} color={Game.text} />
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: Spacing.three }}>
+            <Pressable onPress={() => router.push('/account')} accessibilityLabel="Account and cloud save" hitSlop={12}>
+              <Icon name={session ? 'cloud-check-outline' : 'cloud-off-outline'} size={26} color={session ? Game.green : Game.muted} />
+            </Pressable>
+            <Pressable onPress={() => router.push('/store')} accessibilityLabel="Store" hitSlop={12}>
+              <Icon name="storefront-outline" size={26} color={Game.text} />
+            </Pressable>
+          </View>
         ),
       }} />
 

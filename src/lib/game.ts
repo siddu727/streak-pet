@@ -21,6 +21,7 @@ export type State = {
   pet: Pet;
   ownedSpecies: string[];
   water?: { day: string; ml: number }; // today's verified drinking
+  savedAt?: number; // ms; newest of phone vs cloud save wins
 };
 
 export const today = (d = new Date()) =>
