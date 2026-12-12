@@ -8,7 +8,11 @@
     "scheme": "streakpet",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.zoro007.streakpet",
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -21,7 +25,8 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "package": "com.zoro007.streakpet"
     },
     "web": {
       "output": "server",
@@ -46,6 +51,26 @@
         "expo-camera",
         {
           "cameraPermission": "Streak Pet takes live proof photos to verify your tasks."
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "PetWidget",
+              "displayName": "Streak Pet",
+              "description": "Your pet and your streak, on your home screen.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ],
+                "initialLayout": "src/widgets/pet-widget.ios.tsx"
+              },
+              "android": null
+            }
+          ]
         }
       ]
     ],

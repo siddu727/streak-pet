@@ -3,7 +3,9 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { GameButton } from '@/components/game-button';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
+import { Image } from 'expo-image';
 import { buySpecies, SPECIES } from '@/lib/game';
+import { PET_ART } from '@/lib/pet-art';
 import { useGame } from '@/lib/store';
 
 export default function Store() {
@@ -22,7 +24,9 @@ export default function Store() {
           const active = state.pet.species === sp.id;
           return (
             <Animated.View key={sp.id} entering={FadeInDown.delay(i * 50).duration(250)} style={[s.tile, active && { borderColor: Game.green }, { transitionProperty: 'borderColor', transitionDuration: 200 }]}>
-              <Animated.Text key={owned ? 'own' : 'egg'} entering={owned ? ZoomIn.springify().dampingRatio(0.5).duration(450) : undefined} style={{ fontSize: 56, opacity: owned ? 1 : 0.6 }}>{owned ? sp.emoji[2] : sp.emoji[0]}</Animated.Text>
+              <Animated.View key={owned ? 'own' : 'egg'} entering={owned ? ZoomIn.springify().dampingRatio(0.5).duration(450) : undefined}>
+                <Image source={PET_ART[owned ? `${sp.id}-adult-happy` : `${sp.id}-egg`]} style={{ width: 110, height: 110, opacity: owned ? 1 : 0.75 }} contentFit="contain" />
+              </Animated.View>
               <Text style={Type.headline}>{sp.name}</Text>
               {active ? <Text style={[Type.label, { color: Game.green, paddingVertical: 14 }]}>Active</Text>
                 : owned ? <GameButton style={s.btn} variant="secondary" title="Use" disabled={state.pet.dead}

@@ -22,6 +22,7 @@ export type State = {
   ownedSpecies: string[];
   water?: { day: string; ml: number }; // today's verified drinking
   savedAt?: number; // ms; newest of phone vs cloud save wins
+  streakDays?: string[]; // days with at least one task done (last 30); drives the big day streak
 };
 
 export const today = (d = new Date()) =>
@@ -86,10 +87,30 @@ export function completeTask(s: State, taskId: string, now = today(), honor = fa
   const pet = { ...s.pet, petXp, level: s.pet.level + levels };
 
   return {
-    state: { ...s, tasks, totalVerified, xp: s.xp + xp, food: s.food + food, fedToday: s.fedToday || allDone, pet },
+    state: { ...s, streakDays: [...(s.streakDays ?? legacyDays(s)).filter(d => d !== now), now].slice(-30), tasks, totalVerified, xp: s.xp + xp, food: s.food + food, fedToday: s.fedToday || allDone, pet },
     reward: { xp, food, milestone, levelUp: levels > 0 },
   };
 }
+
+// Saves from before streakDays: rebuild the run from the longest task streak.
+function legacyDays(s: State) {
+  const best = s.tasks.reduce<Task | null>((b, t) => (t.lastDone && t.streak > (b?.streak ?? 0) ? t : b), null);
+  return best ? Array.from({ length: best.streak }, (_, i) => addDays(best.lastDone!, -i)) : [];
+}
+
+/** Days in a row with at least one task done. Today still counts as "alive" until midnight if yesterday was done. */
+export function dayStreak(s: State, now = today()) {
+  const days = new Set(s.streakDays ?? legacyDays(s));
+  let d = days.has(now) ? now : addDays(now, -1), n = 0;
+  while (days.has(d)) { n++; d = addDays(d, -1); }
+  return { streak: n, doneToday: days.has(now), atRisk: n > 0 && !days.has(now) };
+}
+
+/** Last 7 days, oldest first, for the streak week strip. */
+export const streakWeek = (s: State, now = today()) => {
+  const days = s.streakDays ?? legacyDays(s);
+  return Array.from({ length: 7 }, (_, i) => { const d = addDays(now, i - 6); return { day: d, done: days.includes(d) }; });
+};
 
 /** Pay XP to revive. Broke players can always revive free, but every streak resets (no softlock). */
 export function revive(s: State): State | null {
@@ -115,6 +136,15 @@ export const petFace = (p: Pet) => {
   const sp = SPECIES.find(x => x.id === p.species) ?? SPECIES[0];
   if (p.dead) return '🪦';
   return sp.emoji[p.level >= 15 ? 2 : p.level >= 2 ? 1 : 0];
+};
+
+/** Sad when starving or out of food: what the art, notifications and widget all show. */
+export const petMood = (p: Pet, food: number) => (p.hungryDays > 0 || food === 0 ? 'sad' : 'happy');
+export const petArtKey = (p: Pet, food = 1) => {
+  if (p.dead) return 'grave';
+  const sp = SPECIES.some(x => x.id === p.species) ? p.species : 'blob';
+  if (p.level < 2) return `${sp}-egg`;
+  return `${sp}-${p.level >= 15 ? 'adult' : 'baby'}-${petMood(p, food)}`;
 };
 
 export function buySpecies(s: State, id: string): State | null {

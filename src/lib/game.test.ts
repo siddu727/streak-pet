@@ -95,3 +95,22 @@ console.log('all game tests pass', lvl);
   assert.equal(fmtTime(480), '8:00am'); assert.equal(fmtTime(750), '12:30pm');
   console.log('honor pass');
 }
+{
+  const { newGame, completeTask, dayStreak, streakWeek } = await import('./game.ts');
+  let s = newGame('cat', 'M', '2026-03-01');
+  assert.deepEqual(dayStreak(s, '2026-03-01'), { streak: 0, doneToday: false, atRisk: false });
+  s = completeTask(s, 'gym', '2026-03-01')!.state;
+  s = { ...s, day: '2026-03-02' };
+  assert.deepEqual(dayStreak(s, '2026-03-02'), { streak: 1, doneToday: false, atRisk: true }, 'yesterday keeps it alive, at risk');
+  s = completeTask(s, 'gym', '2026-03-02')!.state;
+  assert.equal(dayStreak(s, '2026-03-02').streak, 2);
+  assert.equal(dayStreak(s, '2026-03-04').streak, 0, 'skipped a day -> gone');
+  assert.deepEqual(streakWeek(s, '2026-03-02').map(d => d.done), [false, false, false, false, false, true, true]);
+  console.log('day streak pass');
+}
+{
+  const { newGame, dayStreak } = await import('./game.ts');
+  const old = { ...newGame('cat', 'M', '2026-03-05'), tasks: [{ id: 'g', kind: 'gym' as const, title: 'g', streak: 3, lastDone: '2026-03-04' }] };
+  assert.equal(dayStreak(old, '2026-03-05').streak, 3, 'legacy save keeps its streak');
+  console.log('legacy streak pass');
+}

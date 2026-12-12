@@ -5,10 +5,14 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import Animated, { FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
 import { GameButton, haptic, PressScale, ProgressBar } from '@/components/game-button';
 import { Pet } from '@/components/pet';
+import { Image } from 'expo-image';
+import { PET_ART } from '@/lib/pet-art';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
 import { addTask, FOCUS_MINUTES, newGame, removeTask, WATER_GOAL_ML, waterToday, REVIVE_COST, revive, SPECIES, TaskKind, today, XP, XP_PER_LEVEL } from '@/lib/game';
 import { useGame } from '@/lib/store';
-import { scheduleDailyReminder } from '@/lib/reminders';
+import { scheduleReminders } from '@/lib/reminders';
+import { StreakHero } from '@/components/streak-hero';
+import { updatePetWidget } from '@/widgets/pet-widget';
 
 export const KIND_META: Record<TaskKind, { icon: keyof typeof Icon.glyphMap; color: string; label: string }> = {
   focus: { icon: 'laptop', color: Game.blue, label: 'Focus' },
@@ -44,7 +48,7 @@ function Onboarding() {
       <View style={{ flexDirection: 'row', gap: Spacing.two }}>
         {starters.map(sp => (
           <PressScale key={sp.id} onPress={() => setPick(sp.id)} accessibilityRole="radio" accessibilityState={{ selected: pick === sp.id }} style={[s.egg, pick === sp.id && { borderColor: Game.blue, backgroundColor: '#1CB0F61A' }, { transitionProperty: ['borderColor', 'backgroundColor'], transitionDuration: 180 }]}>
-            <Text style={{ fontSize: 44 }}>{sp.emoji[1]}</Text>
+            <Image source={PET_ART[`${sp.id}-baby-happy`]} style={{ width: 72, height: 72 }} contentFit="contain" />
             <Text style={Type.headline}>{sp.name}</Text>
           </PressScale>
         ))}
@@ -60,11 +64,13 @@ export default function Home() {
   const [adding, setAdding] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newKind, setNewKind] = useState<TaskKind>('read');
-  const allDone = !!state && state.tasks.every(t => t.lastDone === today());
-  const wakeKey = state?.tasks.map(t => t.wakeBy ?? '').join(',');
+  // Reschedule the pet's notifications and refresh the widget only when something they show changes.
+  const nudgeKey = state && JSON.stringify([today(), state.pet, state.food, state.streakDays?.at(-1), state.tasks.map(t => [t.lastDone, t.streak, t.wakeBy])]);
   useEffect(() => {
-    if (state) scheduleDailyReminder(state.pet.name, allDone, state.tasks.flatMap(t => (t.wakeBy ? [t.wakeBy] : [])));
-  }, [state?.pet.name, allDone, wakeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!state) return;
+    scheduleReminders(state);
+    updatePetWidget(state);
+  }, [nudgeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready) return <View style={s.page} />;
   if (!state) return <Onboarding />;
@@ -74,7 +80,6 @@ export default function Home() {
   const doneCount = state.tasks.filter(t => t.lastDone === d).length;
   const mood = pet.dead ? 'Rest in pixels' : pet.hungryDays > 0 ? 'Starving. Do a task.' : state.food === 0 ? 'Last meal is tonight' : doneCount === state.tasks.length ? 'Fed and thriving' : 'Vibing';
   const moodColor = pet.dead || pet.hungryDays > 0 ? Game.red : state.food === 0 ? Game.orange : Game.green;
-  const bestStreak = Math.max(0, ...state.tasks.map(t => t.streak));
 
   return (
     <ScrollView style={s.page} contentContainerStyle={{ padding: Spacing.three, gap: Spacing.four, paddingBottom: Spacing.six }}>
@@ -93,13 +98,15 @@ export default function Home() {
 
       <View style={s.statRow}>
         <Stat icon="food-drumstick" color={Game.orange} value={state.food} />
-        <Stat icon="fire" color={Game.orange} value={bestStreak} />
+        <Stat icon="star-circle" color={Game.purple} value={`Lv ${pet.level}`} />
         <Stat icon="lightning-bolt" color={Game.gold} value={state.xp} />
       </View>
 
+      <StreakHero state={state} petName={pet.name} />
+
       <View style={s.room}>
         <View style={s.levelBadge}><Text style={[Type.label, { color: Game.bg }]}>Lv {pet.level}</Text></View>
-        <Pet pet={pet} />
+        <Pet pet={pet} food={state.food} />
         <Text style={Type.caption}>{pet.dead ? '' : 'Tap to pet'}</Text>
         <Text style={Type.hero}>{pet.name}</Text>
         <Text style={[Type.headline, { color: moodColor }]}>{mood}</Text>
