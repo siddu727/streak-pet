@@ -66,7 +66,7 @@
                   "systemSmall",
                   "systemMedium"
                 ],
-                "initialLayout": "src/widgets/pet-widget.ios.tsx"
+                "initialLayout": "src/widgets/pet-widget-layout.ios.tsx"
               },
               "android": null
             }
