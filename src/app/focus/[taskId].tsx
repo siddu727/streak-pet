@@ -4,6 +4,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { GameButton, ProgressBar } from '@/components/game-button';
 import { Game, Spacing, Type } from '@/constants/theme';
 import { completeTask, FOCUS_MINUTES, Reward } from '@/lib/game';
@@ -74,10 +75,11 @@ export default function Focus() {
         <GameButton style={s.stretch} variant="secondary" title="Back" onPress={() => router.back()} />
       </>}
       {phase === 'done' && <>
-        <Icon name="check-decagram" size={72} color={Game.green} />
+        <Animated.View entering={ZoomIn.springify().dampingRatio(0.55).duration(450)}><Icon name="check-decagram" size={72} color={Game.green} /></Animated.View>
         <Text style={[Type.hero, { color: Game.green }]}>Locked in.</Text>
-        {reward && <Text style={[Type.title, { color: Game.gold }]}>+{reward.xp} XP{reward.food ? ` · +${reward.food} food` : ''}</Text>}
-        {reward?.milestone && <Text style={[Type.title, { color: Game.orange }]}>{reward.milestone}-day streak unlocked</Text>}
+        {reward && <Animated.Text entering={FadeInDown.delay(150).duration(250)} style={[Type.title, { color: Game.gold }]}>+{reward.xp} XP{reward.food ? ` · +${reward.food} food` : ''}</Animated.Text>}
+        {reward?.milestone && <Animated.Text entering={ZoomIn.delay(300).duration(300)} style={[Type.title, { color: Game.orange }]}>🔥 {reward.milestone}-day streak unlocked</Animated.Text>}
+        {reward?.levelUp && <Animated.Text entering={ZoomIn.delay(400).duration(300)} style={[Type.title, { color: Game.gold }]}>⭐ Your pet leveled up</Animated.Text>}
         <GameButton style={s.stretch} title="Continue" onPress={() => router.back()} />
       </>}
     </View>

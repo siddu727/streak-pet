@@ -4,8 +4,9 @@ import * as Haptics from 'expo-haptics';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { GameButton, ProgressBar } from '@/components/game-button';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
+import { GameButton, PressScale, ProgressBar } from '@/components/game-button';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
 import { addWater, BOTTLES, completeTask, fmtTime, HONEST, pick, Reward, SESSION_MIN, TaskKind, WAKE_TIMES, WATER_GOAL_ML, WHY, today, XP } from '@/lib/game';
 import { useGame } from '@/lib/store';
@@ -148,9 +149,9 @@ export default function Verify() {
             <Text style={[Type.headline, { color: '#fff' }]}>{left}s</Text>
           </View>
         </View>
-        <Pressable onPress={() => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); shoot(); }} accessibilityRole="button" accessibilityLabel="Take proof photo" style={s.shutter}>
-          {({ pressed }) => <View style={[s.shutterInner, pressed && { transform: [{ scale: 0.88 }] }]} />}
-        </Pressable>
+        <View style={s.shutter}>
+          <PressScale scale={0.85} haptics={false} onPressIn={() => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); }} onPress={shoot} accessibilityRole="button" accessibilityLabel="Take proof photo" style={s.shutterInner}>{null}</PressScale>
+        </View>
       </View>
     );
   }
@@ -173,10 +174,10 @@ export default function Verify() {
         <Text style={[Type.caption, { textAlign: 'center' }]}>Check the label. Used to turn &ldquo;how much went down&rdquo; into ml.</Text>
         <View style={s.chips}>
           {BOTTLES.map(ml => (
-            <Pressable key={ml} accessibilityRole="button" style={({ pressed }) => [s.chip, pressed && { backgroundColor: Game.surfaceHi }]}
+            <PressScale key={ml} accessibilityRole="button" style={s.chip}
               onPress={() => { const cur = get() ?? state; set({ ...cur, tasks: cur.tasks.map(t => (t.id === task.id ? { ...t, bottleMl: ml } : t)) }); shootNow(); }}>
               <Text style={Type.headline}>{ml >= 1000 ? `${ml / 1000} L` : `${ml} ml`}</Text>
-            </Pressable>
+            </PressScale>
           ))}
         </View>
       </>}
@@ -186,10 +187,10 @@ export default function Verify() {
         <Text style={[Type.caption, { textAlign: 'center' }]}>Pick a goal that fits your life. You get a reminder 30 min before, and proof counts in the 3 hours up to it.</Text>
         <View style={s.chips}>
           {WAKE_TIMES.map(m => (
-            <Pressable key={m} accessibilityRole="button" style={({ pressed }) => [s.chip, pressed && { backgroundColor: Game.surfaceHi }]}
+            <PressScale key={m} accessibilityRole="button" style={s.chip}
               onPress={() => { const cur = get() ?? state; set({ ...cur, tasks: cur.tasks.map(t => (t.id === task.id ? { ...t, wakeBy: m } : t)) }); shootNow(); }}>
               <Text style={Type.headline}>{fmtTime(m)}</Text>
-            </Pressable>
+            </PressScale>
           ))}
         </View>
       </>}
@@ -214,9 +215,9 @@ export default function Verify() {
         {task.kind === 'wake' && <GameButton style={s.stretch} variant="secondary" title={`Wake goal: ${task.wakeBy ? fmtTime(task.wakeBy) : 'none'} · change`} onPress={() => setPhase('wakeTime')} />}
       </>}
       {phase === 'result' && verdict && <>
-        <View style={[s.badge, { backgroundColor: tone + '26' }]}>
+        <Animated.View entering={ZoomIn.springify().dampingRatio(0.55).duration(450)} style={[s.badge, { backgroundColor: tone + '26' }]}>
           <Icon name={started ? 'play' : pass ? 'check-bold' : verdict.verdict === 'retry' ? 'help' : 'close-thick'} size={56} color={tone} />
-        </View>
+        </Animated.View>
         <Text style={[Type.hero, { color: tone }]}>{started ? 'Clock started' : pass ? 'Verified!' : verdict.verdict === 'retry' ? 'Almost…' : 'Nice try'}</Text>
         {!!verdict.hype && <Text style={[Type.title, { textAlign: 'center' }]}>{verdict.hype}</Text>}
         <Text style={[Type.body, { textAlign: 'center', fontStyle: 'italic' }]}>{pass ? whyLine : honestLine}</Text>
@@ -228,13 +229,13 @@ export default function Verify() {
         </>}
         {reward && (
           <View style={s.rewards}>
-            <View style={s.rewardPill}><Icon name="lightning-bolt" size={18} color={Game.gold} /><Text style={Type.headline}>+{reward.xp} XP</Text></View>
-            {!!reward.food && <View style={s.rewardPill}><Icon name="food-drumstick" size={18} color={Game.orange} /><Text style={Type.headline}>+{reward.food}</Text></View>}
+            <Animated.View entering={FadeInDown.delay(150).duration(250)} style={s.rewardPill}><Icon name="lightning-bolt" size={18} color={Game.gold} /><Text style={Type.headline}>+{reward.xp} XP</Text></Animated.View>
+            {!!reward.food && <Animated.View entering={FadeInDown.delay(250).duration(250)} style={s.rewardPill}><Icon name="food-drumstick" size={18} color={Game.orange} /><Text style={Type.headline}>+{reward.food}</Text></Animated.View>}
           </View>
         )}
-        {reward?.milestone && <Text style={[Type.title, { color: Game.orange }]}>{reward.milestone}-day streak unlocked</Text>}
+        {reward?.milestone && <Animated.Text entering={ZoomIn.delay(350).duration(300)} style={[Type.title, { color: Game.orange }]}>🔥 {reward.milestone}-day streak unlocked</Animated.Text>}
         {pass && !started && !reward && !(water && water.total < WATER_GOAL_ML) && <Text style={Type.caption}>Already done today, so no extra XP. Practice run counted.</Text>}
-        {reward?.levelUp && <Text style={[Type.title, { color: Game.gold }]}>Your pet leveled up</Text>}
+        {reward?.levelUp && <Animated.Text entering={ZoomIn.delay(450).duration(300)} style={[Type.title, { color: Game.gold }]}>⭐ Your pet leveled up</Animated.Text>}
         {started ? <GameButton style={s.stretch} title="Got it" onPress={() => { setNow(Date.now()); setPhase('waiting'); }} />
           : pass ? <GameButton style={s.stretch} title="Continue" onPress={() => router.back()} />
           : <GameButton style={s.stretch} variant="blue" title="Try again" onPress={shootNow} />}

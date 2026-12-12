@@ -1,11 +1,12 @@
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { GameButton, ProgressBar } from '@/components/game-button';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
+import { GameButton, haptic, PressScale, ProgressBar } from '@/components/game-button';
+import { Pet } from '@/components/pet';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
-import { addTask, FOCUS_MINUTES, newGame, removeTask, petFace, WATER_GOAL_ML, waterToday, REVIVE_COST, revive, SPECIES, TaskKind, today, XP, XP_PER_LEVEL } from '@/lib/game';
+import { addTask, FOCUS_MINUTES, newGame, removeTask, WATER_GOAL_ML, waterToday, REVIVE_COST, revive, SPECIES, TaskKind, today, XP, XP_PER_LEVEL } from '@/lib/game';
 import { useGame } from '@/lib/store';
 import { scheduleDailyReminder } from '@/lib/reminders';
 
@@ -18,13 +19,13 @@ export const KIND_META: Record<TaskKind, { icon: keyof typeof Icon.glyphMap; col
   custom: { icon: 'star-four-points', color: Game.gold, label: 'Custom' },
 };
 
-const tap = () => Platform.OS !== 'web' && Haptics.selectionAsync();
+const tap = haptic.tap;
 
 function Stat({ icon, color, value }: { icon: keyof typeof Icon.glyphMap; color: string; value: number | string }) {
   return (
     <View style={s.stat}>
       <Icon name={icon} size={20} color={color} />
-      <Text style={[Type.headline, { color }]}>{value}</Text>
+      <Animated.Text key={String(value)} entering={ZoomIn.duration(220)} style={[Type.headline, { color }]}>{value}</Animated.Text>
     </View>
   );
 }
@@ -42,15 +43,14 @@ function Onboarding() {
       </View>
       <View style={{ flexDirection: 'row', gap: Spacing.two }}>
         {starters.map(sp => (
-          <Pressable key={sp.id} onPress={() => setPick(sp.id)} accessibilityRole="radio" accessibilityState={{ selected: pick === sp.id }}
-            style={[s.egg, pick === sp.id && { borderColor: Game.blue, backgroundColor: '#1CB0F61A' }]}>
+          <PressScale key={sp.id} onPress={() => setPick(sp.id)} accessibilityRole="radio" accessibilityState={{ selected: pick === sp.id }} style={[s.egg, pick === sp.id && { borderColor: Game.blue, backgroundColor: '#1CB0F61A' }, { transitionProperty: ['borderColor', 'backgroundColor'], transitionDuration: 180 }]}>
             <Text style={{ fontSize: 44 }}>{sp.emoji[1]}</Text>
             <Text style={Type.headline}>{sp.name}</Text>
-          </Pressable>
+          </PressScale>
         ))}
       </View>
       <TextInput style={s.input} placeholder="Name your pet" placeholderTextColor={Game.muted} value={name} onChangeText={setName} maxLength={16} />
-      <GameButton title="Hatch it" onPress={() => set(newGame(pick, name.trim() || SPECIES.find(x => x.id === pick)!.name))} />
+      <GameButton title="Hatch it" icon="egg-outline" onPress={() => set(newGame(pick, name.trim() || SPECIES.find(x => x.id === pick)!.name))} />
     </View>
   );
 }
@@ -81,12 +81,12 @@ export default function Home() {
       <Stack.Screen options={{
         headerRight: () => (
           <View style={{ flexDirection: 'row', gap: Spacing.three }}>
-            <Pressable onPress={() => router.push('/account')} accessibilityLabel="Account and cloud save" hitSlop={12}>
+            <PressScale scale={0.85} onPress={() => router.push('/account')} accessibilityLabel="Account and cloud save" hitSlop={12}>
               <Icon name={session ? 'cloud-check-outline' : 'cloud-off-outline'} size={26} color={session ? Game.green : Game.muted} />
-            </Pressable>
-            <Pressable onPress={() => router.push('/store')} accessibilityLabel="Store" hitSlop={12}>
+            </PressScale>
+            <PressScale scale={0.85} onPress={() => router.push('/store')} accessibilityLabel="Store" hitSlop={12}>
               <Icon name="storefront-outline" size={26} color={Game.text} />
-            </Pressable>
+            </PressScale>
           </View>
         ),
       }} />
@@ -99,7 +99,8 @@ export default function Home() {
 
       <View style={s.room}>
         <View style={s.levelBadge}><Text style={[Type.label, { color: Game.bg }]}>Lv {pet.level}</Text></View>
-        <Text style={{ fontSize: 112, lineHeight: 130 }}>{petFace(pet)}</Text>
+        <Pet pet={pet} />
+        <Text style={Type.caption}>{pet.dead ? '' : 'Tap to pet'}</Text>
         <Text style={Type.hero}>{pet.name}</Text>
         <Text style={[Type.headline, { color: moodColor }]}>{mood}</Text>
         <View style={{ alignSelf: 'stretch', gap: Spacing.one, marginTop: Spacing.two }}>
@@ -120,11 +121,12 @@ export default function Home() {
             const done = t.lastDone === d;
             const m = KIND_META[t.kind];
             return (
-              <Pressable key={t.id} disabled={pet.dead} onPress={() => { tap(); router.push(t.kind === 'focus' ? `/focus/${t.id}` : `/verify/${t.id}`); }}
+              <Animated.View key={t.id} entering={FadeInDown.duration(220)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(200)}>
+              <Pressable disabled={pet.dead} onPress={() => { tap(); router.push(t.kind === 'focus' ? `/focus/${t.id}` : `/verify/${t.id}`); }}
                 onLongPress={() => Alert.alert('Delete task?', `"${t.title}" and its ${t.streak}-day streak will be gone.`, [
                   { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => set(removeTask(state, t.id)) }])}
                 accessibilityRole="button" accessibilityLabel={`${t.title}, ${done ? 'done today, tap to redo' : t.kind === 'focus' ? 'start focus timer' : 'take proof photo'}`}
-                style={({ pressed }) => [s.row, i > 0 && s.hairline, pressed && { backgroundColor: Game.surfaceHi, transform: [{ scale: 0.98 }] }]}>
+                style={({ pressed }) => [s.row, i > 0 && s.hairline, pressed && { backgroundColor: Game.surfaceHi }]}>
                 <View style={[s.iconDot, { backgroundColor: m.color + '26' }]}>
                   <Icon name={m.icon} size={22} color={m.color} />
                 </View>
@@ -139,13 +141,15 @@ export default function Home() {
                   </>}
                 </View>
                 {!done && (
-                  <Pressable onPress={() => { tap(); router.push(`/start/${t.id}`); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Start ${t.title} with a 2 minute warm-up`}
-                    style={({ pressed }) => [s.twoMin, pressed && { transform: [{ scale: 0.92 }], opacity: 0.8 }]}>
+                  <PressScale scale={0.9} onPress={() => router.push(`/start/${t.id}`)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Start ${t.title} with a 2 minute warm-up`} style={s.twoMin}>
                     <Text style={[Type.label, { color: Game.blue }]}>2 min</Text>
-                  </Pressable>
+                  </PressScale>
                 )}
-                <Icon name={done ? 'check-circle' : t.kind === 'focus' ? 'timer-outline' : 'camera'} size={26} color={done ? Game.green : Game.muted} />
+                <Animated.View key={done ? 'done' : 'todo'} entering={done ? ZoomIn.springify().dampingRatio(0.5).duration(400) : undefined}>
+                  <Icon name={done ? 'check-circle' : t.kind === 'focus' ? 'timer-outline' : 'camera'} size={26} color={done ? Game.green : Game.muted} />
+                </Animated.View>
               </Pressable>
+              </Animated.View>
             );
           })}
         </View>
@@ -158,16 +162,16 @@ export default function Home() {
       </View>
 
       {adding ? (
-        <View style={{ gap: Spacing.two }}>
+        <Animated.View entering={FadeInDown.duration(220)} style={{ gap: Spacing.two }}>
           <Text style={Type.label}>New task</Text>
           <TextInput autoFocus style={s.input} placeholder="e.g. Read 20 pages" placeholderTextColor={Game.muted} value={newTitle} onChangeText={setNewTitle} maxLength={40} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
             {(Object.keys(KIND_META) as TaskKind[]).map(k => (
-              <Pressable key={k} onPress={() => setNewKind(k)} accessibilityRole="radio" accessibilityState={{ selected: newKind === k }}
-                style={[s.chip, newKind === k && { backgroundColor: KIND_META[k].color + '33', borderColor: KIND_META[k].color }]}>
+              <PressScale key={k} onPress={() => setNewKind(k)} accessibilityRole="radio" accessibilityState={{ selected: newKind === k }}
+                style={[s.chip, newKind === k && { backgroundColor: KIND_META[k].color + '33', borderColor: KIND_META[k].color }, { transitionProperty: ['backgroundColor', 'borderColor'], transitionDuration: 150 }]}>
                 <Icon name={KIND_META[k].icon} size={16} color={KIND_META[k].color} />
                 <Text style={Type.body}>{KIND_META[k].label}</Text>
-              </Pressable>
+              </PressScale>
             ))}
           </View>
           <View style={{ flexDirection: 'row', gap: Spacing.two }}>
@@ -175,9 +179,9 @@ export default function Home() {
             <GameButton style={{ flex: 1 }} title="Add" disabled={!newTitle.trim()}
               onPress={() => { set(addTask(state, newKind, newTitle.trim())); setNewTitle(''); setAdding(false); }} />
           </View>
-        </View>
+        </Animated.View>
       ) : (
-        <GameButton variant="secondary" title="+ New task" onPress={() => setAdding(true)} />
+        <GameButton variant="secondary" icon="plus" title="New task" onPress={() => setAdding(true)} />
       )}
     </ScrollView>
   );

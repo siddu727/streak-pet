@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { GameButton } from '@/components/game-button';
 import { Game, Radius, Spacing, Type } from '@/constants/theme';
 import { buySpecies, SPECIES } from '@/lib/game';
@@ -12,23 +13,23 @@ export default function Store() {
     <ScrollView style={{ flex: 1, backgroundColor: Game.bg }} contentContainerStyle={{ padding: Spacing.three, gap: Spacing.three }}>
       <View style={s.balance}>
         <Icon name="lightning-bolt" size={28} color={Game.gold} />
-        <Text style={[Type.hero, { color: Game.gold }]}>{state.xp}</Text>
+        <Animated.Text key={state.xp} entering={ZoomIn.duration(220)} style={[Type.hero, { color: Game.gold }]}>{state.xp}</Animated.Text>
         <Text style={Type.caption}>XP to spend · food can&apos;t be bought</Text>
       </View>
       <View style={s.grid}>
-        {SPECIES.map(sp => {
+        {SPECIES.map((sp, i) => {
           const owned = state.ownedSpecies.includes(sp.id);
           const active = state.pet.species === sp.id;
           return (
-            <View key={sp.id} style={[s.tile, active && { borderColor: Game.green }]}>
-              <Text style={{ fontSize: 56 }}>{owned ? sp.emoji[2] : sp.emoji[0]}</Text>
+            <Animated.View key={sp.id} entering={FadeInDown.delay(i * 50).duration(250)} style={[s.tile, active && { borderColor: Game.green }, { transitionProperty: 'borderColor', transitionDuration: 200 }]}>
+              <Animated.Text key={owned ? 'own' : 'egg'} entering={owned ? ZoomIn.springify().dampingRatio(0.5).duration(450) : undefined} style={{ fontSize: 56, opacity: owned ? 1 : 0.6 }}>{owned ? sp.emoji[2] : sp.emoji[0]}</Animated.Text>
               <Text style={Type.headline}>{sp.name}</Text>
               {active ? <Text style={[Type.label, { color: Game.green, paddingVertical: 14 }]}>Active</Text>
                 : owned ? <GameButton style={s.btn} variant="secondary" title="Use" disabled={state.pet.dead}
                   onPress={() => set({ ...state, pet: { ...state.pet, species: sp.id } })} />
                 : <GameButton style={s.btn} variant="blue" title={sp.price ? `${sp.price} XP` : 'Free'} disabled={state.xp < sp.price}
                   onPress={() => { const n = buySpecies(state, sp.id); if (n) set(n); }} />}
-            </View>
+            </Animated.View>
           );
         })}
       </View>
